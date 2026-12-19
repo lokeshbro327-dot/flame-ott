@@ -33,7 +33,27 @@ function saveKey(){key=document.getElementById('apiKey').value.trim();if(!key){s
 function setStatus(t){document.getElementById('apiStatus').textContent=t}
 function showDemo(){results=demo;render()}
 function choose(k,el){kind=k;document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('active',x===el));document.getElementById('heading').textContent=k==='trending'?'Trending Now':k==='movie'?'Popular Movies':k==='tv'?'Popular Series':'Anime';if(key)loadTitles();else showDemo()}
-async function api(path){const r=await fetch('https://api.themoviedb.org/3'+path,{headers:{accept:'application/json'}});if(!r.ok)throw Error('API response '+r.status);return r.json()}
+
+async function api(path) {
+  const key = localStorage.getItem('flame_tmdb_key');
+
+  if (!key) throw new Error('API key missing');
+
+  const url = new URL(
+    'https://api.themoviedb.org/3/' + path.replace(/^\/+/, '')
+  );
+
+  url.searchParams.set('api_key', key);
+
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error('TMDB Error: ' + response.status);
+  }
+
+  return response.json();
+}
+
 async function loadTrending(){kind='trending';document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('active',x.dataset.kind==='trending'));document.getElementById('heading').textContent='Trending Now';await loadTitles()}
 async function loadTitles(){if(!key){showDemo();return}grid.innerHTML='<p class="status">लोड हो रहा है…</p>';try{let data;if(kind==='trending')data=await api('/trending/all/week?api_key='+encodeURIComponent(key)+'&language=hi-IN');else if(kind==='movie')data=await api('/movie/popular?api_key='+encodeURIComponent(key)+'&language=hi-IN');else if(kind==='tv')data=await api('/tv/popular?api_key='+encodeURIComponent(key)+'&language=hi-IN');else {const qs='api_key='+encodeURIComponent(key)+'&with_genres=16&with_original_language=ja&sort_by=popularity.desc&language=hi-IN';const [tvAnime,movieAnime]=await Promise.all([api('/discover/tv?'+qs),api('/discover/movie?'+qs)]);data={results:[...(tvAnime.results||[]).map(x=>({...x,media_type:'tv'})),...(movieAnime.results||[]).map(x=>({...x,media_type:'movie'}))].sort((a,b)=>(b.popularity||0)-(a.popularity||0))};}results=data.results||[];setStatus('TMDB से डेटा सफलतापूर्वक लोड हुआ।');render()}catch(e){setStatus('डेटा लोड नहीं हुआ: '+e.message+'. API key जाँचें और इंटरनेट कनेक्शन देखें।');showDemo()}}
 function render(){grid.innerHTML=results.length?results.map((x,i)=>{let title=x.title||x.name||'Untitled',year=(x.release_date||x.first_air_date||'').slice(0,4),poster=x.poster_path?'https://image.tmdb.org/t/p/w500'+x.poster_path:'';return `<article class="card" onclick="details(${i})"><div class="poster">${poster?`<img loading="lazy" src="${poster}" alt="">`:`<div class="fallback">${escapeHtml(title)}</div>`}</div><div class="meta"><strong>${escapeHtml(title)}</strong><small>${year||'Year unavailable'} · ${x.media_type|| (kind==='movie'?'Movie':kind==='tv'||kind==='anime'?'TV':'')}</small></div></article>`}).join(''):'<p class="empty">कोई परिणाम नहीं मिला।</p>';document.getElementById('count').textContent=results.length+' titles'}
